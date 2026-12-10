@@ -1,0 +1,13 @@
+services:
+  walprobe:
+    build: .
+    image: walprobe:latest
+    container_name: walprobe
+    ports:
+      - "8000:8000"
+    volumes:
+      - upload-data:/data/uploads
+    restart: unless-stopped
+
+volumes:
+  upload-data:

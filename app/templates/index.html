@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">上传两台终端的 WAL 日志</h2>
+  <p class="muted">
+    两份日志都必须从空台账开始记录。系统按每份日志中“签发记录所在提交结束时”
+    的样品信息复原报告，残批（未提交的半写尾批）整体跳过并给出起始偏移。
+  </p>
+  <form method="post" action="{{ url_for('create_case') }}" enctype="multipart/form-data">
+    <div class="grid2">
+      <div>
+        <h3>终端 A</h3>
+        <p><input type="text" name="labels" value="终端A" placeholder="来源终端名称"></p>
+        <p><input type="file" name="wal_files" required></p>
+      </div>
+      <div>
+        <h3>终端 B</h3>
+        <p><input type="text" name="labels" value="终端B" placeholder="来源终端名称"></p>
+        <p><input type="file" name="wal_files" required></p>
+      </div>
+    </div>
+    <p><button type="submit">上传并核对</button></p>
+  </form>
+</div>
+{% endblock %}

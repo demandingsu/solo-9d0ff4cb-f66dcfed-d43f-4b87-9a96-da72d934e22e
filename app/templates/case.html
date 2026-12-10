@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}核对结果 · WAL 追查{% endblock %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">来源终端与日志完整性</h2>
+  <table>
+    <tr><th>来源终端</th><th>日志文件</th><th>文件大小</th><th>样品记录</th>
+        <th>签发记录</th><th>已复原报告</th><th>完整提交数</th><th>尾部状态</th></tr>
+    {% for t in terminals %}
+    <tr>
+      <td><b>{{ t.label }}</b></td>
+      <td><code>{{ t.file }}</code></td>
+      <td>{{ "{:,}".format(t.file_size) }} B</td>
+      <td>{{ t.sample_records }}</td>
+      <td>{{ t.issue_records }}</td>
+      <td>{{ t.applied_issues }}</td>
+      <td>{{ t.committed_batches }}</td>
+      <td>
+        {% if t.torn %}
+          <span class="tag tag-torn">残批，起始偏移 0x{{ "%x"|format(t.torn_offset) }}
+            （{{ t.torn_offset }}）</span>
+        {% else %}
+          <span class="tag tag-ok">完整</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">总体统计</h2>
+  <span class="stat"><b>{{ totals.total }}</b>复原报告条目</span>
+  <span class="stat"><b>{{ totals.distinct_rids }}</b>不同报告号</span>
+  <span class="stat"><b class="danger">{{ totals.conflict_rids or 0 }}</b>同号异内容</span>
+  <span class="stat"><b>{{ totals.same_rids or 0 }}</b>同号同内容（已合并显示）</span>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">同号异内容的报告 <span class="tag tag-conflict">需追查</span></h2>
+  {% if conflicts %}
+  <table>
+    <tr><th>报告号</th><th>来源终端</th><th>样品号</th><th>送检方</th><th>原读数 (MΩ)</th></tr>
+    {% for c in conflicts %}
+      {% for r in c.rows %}
+      <tr>
+        {% if loop.first %}
+        <td rowspan="{{ c.rows|length }}"><b>{{ c.rid }}</b></td>
+        {% endif %}
+        <td>{{ r.terminal }}</td>
+        <td>{{ r.sid }}</td>
+        <td>{{ r.client }}</td>
+        <td>{{ "%.2f"|format(r.resistance) }}</td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">没有发现同号异内容的报告。</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">同号同内容的报告 <span class="tag tag-same">只列一次</span></h2>
+  {% if identical %}
+  <table>
+    <tr><th>报告号</th><th>样品号</th><th>送检方</th><th>原读数 (MΩ)</th><th>来源终端</th></tr>
+    {% for item in identical %}
+    <tr>
+      <td><b>{{ item.rid }}</b></td>
+      <td>{{ item.row.sid }}</td>
+      <td>{{ item.row.client }}</td>
+      <td>{{ "%.2f"|format(item.row.resistance) }}</td>
+      <td>{{ item.sources | join("、") }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="pager muted" style="margin-bottom:0">
+    第 {{ page }} / {{ total_pages }} 页
+    {% if page > 1 %}<a href="?page={{ page - 1 }}">上一页</a>{% endif %}
+    {% if page < total_pages %}<a href="?page={{ page + 1 }}">下一页</a>{% endif %}
+  </p>
+  {% else %}
+  <p class="muted">没有发现同号同内容的重复报告。</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <form method="post" action="{{ url_for('delete_case', case_id=request.view_args['case_id']) }}">
+    <button type="submit" style="background:#6b7280">删除本次核对数据</button>
+    <a href="{{ url_for('index') }}" style="margin-left:14px">返回上传页</a>
+  </form>
+</div>
+{% endblock %}
