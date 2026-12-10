@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}补签开账 · WAL 报告台{% endblock %}
+{% block body %}
+<div class="card">
+  <h2 style="margin-top:0">补签页：用单台终端的 JWAL 副本开账</h2>
+  <p class="muted">
+    上传<b>一台</b>检定终端的一份 JWAL 副本作为补签账。系统只保留原日志中
+    <b>完整提交</b>的字节前缀（末尾没有提交标记的半写尾批作废，并给出偏移）；
+    之后的复测读数与补签签发都会以同样的 JWAL 格式顺序追加、逐批提交落盘。
+    下载的 JWAL 逐字节保留原日志的完整提交，并用现有复原逻辑还原补签时确认的报告。
+  </p>
+  <form method="post" action="{{ url_for('backfill.create_ledger') }}"
+        enctype="multipart/form-data">
+    <div class="grid2">
+      <div>
+        <h3 style="margin-top:0">终端副本名称（可选）</h3>
+        <p><input type="text" name="label" placeholder="例如：终端A-补签副本"></p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">单份 JWAL 文件</h3>
+        <p><input type="file" name="wal_file" accept=".jwal" required></p>
+      </div>
+    </div>
+    <p class="hint">
+      开账后：检定员按样品号查看送检方与读数、填报告号签发；同事可在另一窗口
+      录入复测读数。查看后该样品一旦有新复测提交（即使数值相同），必须重新查看才能签发。
+    </p>
+    <p><button type="submit">开账并进入补签工作台</button></p>
+  </form>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">已开账的补签会话</h2>
+  {% if ledgers %}
+  <table>
+    <tr><th>名称</th><th>会话</th><th>开账时间</th><th>在档样品</th>
+        <th>账内报告</th><th>其中补签</th><th>原日志尾部</th><th>操作</th></tr>
+    {% for l in ledgers %}
+    <tr>
+      <td><b>{{ l.label }}</b></td>
+      <td><code>{{ l.lid[:8] }}…</code></td>
+      <td>{{ l.created_at|dt }}</td>
+      <td>{{ l.samples if l.samples is defined else "—" }}</td>
+      <td>{{ l.reports if l.reports is defined else "—" }}</td>
+      <td>{{ l.backfill_reports if l.backfill_reports is defined else "—" }}</td>
+      <td>
+        {% if l.original_torn %}
+          <span class="tag tag-torn">残批作废 {{ l.voided_tail_bytes }} B</span>
+        {% else %}
+          <span class="tag tag-ok">完整</span>
+        {% endif %}
+      </td>
+      <td class="links">
+        <a href="{{ url_for('backfill.workbench', lid=l.lid) }}"><b>进入补签</b></a>
+        <a href="{{ url_for('backfill.download', lid=l.lid) }}">下载 JWAL</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="margin-bottom:0">
+    服务强停重启后，已确认的复测与签发仍在账内；写入途中形成的半写尾批会在
+    重新进入时自动截断作废，其中未签成的报告号可继续使用。
+  </p>
+  {% else %}
+  <p class="muted">还没有补签会话。上传一份单终端 JWAL 副本开始。</p>
+  {% endif %}
+  <p style="margin-top:16px">
+    <a href="{{ url_for('index') }}">← 返回历史签发追查页</a>
+  </p>
+</div>
+{% endblock %}

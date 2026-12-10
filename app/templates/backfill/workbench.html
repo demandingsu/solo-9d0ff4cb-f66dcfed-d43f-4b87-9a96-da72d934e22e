@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}补签工作台 · {{ info.label }}{% endblock %}
+{% block body %}
+
+{% if notice %}
+<div class="banner banner-{{ notice_kind }}">{{ notice }}</div>
+{% endif %}
+{% if error %}
+<div class="banner banner-err">
+  <b>操作未生效：</b>{{ error }}
+  {% if stale_sid %}
+    <span style="margin-left:8px">
+      <a href="{{ url_for('backfill.workbench', lid=info.lid, sid=stale_sid) }}">
+        <button type="button" class="small">重新查看样品 {{ stale_sid }}</button>
+      </a>
+    </span>
+  {% endif %}
+</div>
+{% endif %}
+{% if view_error %}
+<div class="banner banner-warn">{{ view_error }}</div>
+{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">补签账：{{ info.label }}</h2>
+  <dl class="kv">
+    <dt>会话编号</dt><dd><code>{{ info.lid }}</code></dd>
+    <dt>开账时间</dt><dd>{{ info.created_at|dt }}</dd>
+    <dt>原始日志</dt><dd><code>original.jwal</code>，{{ "{:,}".format(info.original_size) }} B</dd>
+    <dt>完整提交前缀</dt><dd>{{ "{:,}".format(info.committed_len) }} B（下载日志的开头逐字节与此一致）</dd>
+    <dt>原日志尾部</dt>
+    <dd>
+      {% if info.original_torn %}
+        <span class="tag tag-torn">半写尾批已作废：起始偏移 0x{{ "%x"|format(info.original_torn_offset) }}
+          （{{ info.original_torn_offset }}），丢弃 {{ info.voided_tail_bytes }} B</span>
+      {% else %}
+        <span class="tag tag-ok">无残批，原日志全部为完整提交</span>
+      {% endif %}
+    </dd>
+    {% if info.recovered_torn_offset is not none %}
+    <dt>重启恢复</dt>
+    <dd><span class="tag tag-torn">已截断写入途中的半写尾批，偏移 {{ info.recovered_torn_offset }}</span></dd>
+    {% endif %}
+    <dt>台账规模</dt>
+    <dd>在档样品 <b>{{ info.samples }}</b> 个；账内报告 <b>{{ info.reports }}</b> 份
+      （原日志 {{ info.reports - info.backfill_reports }} / 补签 {{ info.backfill_reports }}）；
+      已占用报告号 <b>{{ info.used_rids }}</b> 个</dd>
+  </dl>
+  <div class="btn-row">
+    <a href="{{ url_for('backfill.download', lid=info.lid) }}">
+      <button type="button">下载补签 JWAL（含原完整提交 + 新提交）</button>
+    </a>
+    <a href="{{ url_for('backfill.index') }}"><button type="button" class="secondary">会话列表</button></a>
+    <form method="post" action="{{ url_for('backfill.delete', lid=info.lid) }}"
+          onsubmit="return confirm('确认删除该补签会话及其 JWAL/状态库？此操作不可恢复。');"
+          style="display:inline">
+      <button type="submit" class="secondary">删除会话</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h3 style="margin-top:0">① 检定员：按样品号查看并签发</h3>
+    <form method="get" action="{{ url_for('backfill.workbench', lid=info.lid) }}">
+      <div class="btn-row">
+        <input type="text" name="sid" value="{{ sample.sid if sample else form_sid }}"
+               placeholder="输入样品号（正整数）" style="max-width:220px" inputmode="numeric">
+        <button type="submit">查看送检方与读数</button>
+      </div>
+    </form>
+
+    {% if sample %}
+    <div style="margin-top:16px; border:1px solid var(--line); border-radius:8px; padding:14px 16px; background:#fafcff">
+      <dl class="kv" style="margin-top:0">
+        <dt>样品号</dt><dd><b>{{ sample.sid }}</b></dd>
+        <dt>送检方</dt><dd>{{ sample.client }}</dd>
+        <dt>当前读数</dt><dd><b>{{ "%.2f"|format(sample.resistance) }} MΩ</b></dd>
+        <dt>台账版本</dt><dd>v{{ sample.version }}（查看凭证绑定此版本）</dd>
+      </dl>
+      <p class="hint">
+        本次查看凭证：<span class="token-box">{{ sample.view_token }}</span>
+      </p>
+      <form method="post" action="{{ url_for('backfill.sign', lid=info.lid) }}" style="margin-top:10px">
+        <input type="hidden" name="sid" value="{{ sample.sid }}">
+        <input type="hidden" name="view_token" value="{{ sample.view_token }}">
+        <label class="hint" for="rid">报告号（账内已签过的号不能再用，最多 20 字节 UTF-8）</label>
+        <div class="btn-row" style="margin-top:4px">
+          <input type="text" id="rid" name="rid" required maxlength="60"
+                 value="{{ form_rid }}" placeholder="例如 BF-2026-0001"
+                 style="max-width:260px">
+          <button type="submit">签发补签报告</button>
+          <button type="submit" class="reject"
+                  formaction="{{ url_for('backfill.reject', lid=info.lid) }}">拒签（不占号）</button>
+        </div>
+        <p class="hint">
+          若查看后有人提交了该样品的复测读数（即使数值相同），签发会被拒绝，
+          请点上方「查看」重新获取最新台账后再签。
+        </p>
+      </form>
+    </div>
+    {% else %}
+    <p class="muted" style="margin-top:14px">
+      输入样品号后点「查看」，系统会显示送检方与最新读数并生成一次性查看凭证；
+      填报告号即可签发。
+    </p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">② 同事：另一窗口录入复测读数</h3>
+    <p class="muted">
+      复测以独立 JWAL 批次提交并立即落盘；它只使<b>该样品</b>的查看版本失效，
+      不影响其他样品正在进行的补签。
+    </p>
+    <form method="post" action="{{ url_for('backfill.retest', lid=info.lid) }}">
+      <label class="hint" for="rt-sid">样品号</label>
+      <input type="text" id="rt-sid" name="sid" required inputmode="numeric"
+             value="{{ sample.sid if sample else '' }}" placeholder="例如 1" style="margin:4px 0 10px">
+      <label class="hint" for="rt-r">复测读数 (MΩ，正数)</label>
+      <input type="text" id="rt-r" name="resistance" required inputmode="decimal"
+             placeholder="例如 128.50" style="margin:4px 0 12px">
+      <button type="submit" class="secondary">提交复测读数</button>
+    </form>
+    <p class="hint">
+      提交后本窗口会跳回该样品的最新查看页；检定员原窗口的旧查看凭证将失效。
+      服务写入采用「整批追加 + 提交标记 + fsync」，强停重启后已确认复测仍然有效，
+      半写尾批自动作废。
+    </p>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">账内已签报告 <span class="tag tag-bf">补签 {{ info.backfill_reports }}</span>
+    <span class="tag tag-orig">原日志 {{ info.reports - info.backfill_reports }}</span></h2>
+  {% if reports %}
+  <table>
+    <tr><th>报告号</th><th>样品号</th><th>送检方</th><th>签发时读数 (MΩ)</th>
+        <th>来源</th><th>批次 seq/txn</th></tr>
+    {% for r in reports %}
+    <tr {% if request.args.get('signed') == r.rid %}style="background:#ecfdf5"{% endif %}>
+      <td><b>{{ r.rid }}</b></td>
+      <td>{{ r.sid }}</td>
+      <td>{{ r.client }}</td>
+      <td>{{ "%.2f"|format(r.resistance) }}</td>
+      <td>
+        {% if r.origin == 'backfill' %}
+          <span class="tag tag-bf">补签</span>
+        {% else %}
+          <span class="tag tag-orig">原日志</span>
+        {% endif %}
+      </td>
+      <td><code>#{{ r.seq }} / txn{{ r.txn }}</code></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="margin-bottom:0">仅显示最近 {{ reports|length }} 条；完整清单以下载的 JWAL 为准，
+    可用首页「追查比对」上传该文件复原全部报告。</p>
+  {% else %}
+  <p class="muted">账内还没有任何签发记录。</p>
+  {% endif %}
+</div>
+{% endblock %}

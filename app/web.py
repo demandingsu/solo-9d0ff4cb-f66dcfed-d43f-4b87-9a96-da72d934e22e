@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 import uuid
@@ -13,19 +14,37 @@ from flask import (
 
 from .reconstruct import ReconstructError, analyze
 from .wal import WALFormatError
+from .backfill_web import bp as backfill_bp
 
 MAX_CONTENT_LENGTH = 200 * 1024 * 1024  # 单文件上限 200 MiB
 CASE_TTL_SECONDS = 24 * 3600
+CASE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
 def create_app() -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
+
+    @app.template_filter("dt")
+    def _format_epoch(value):
+        import datetime as _dt
+        try:
+            return _dt.datetime.fromtimestamp(float(value)).strftime(
+                "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError, OSError):
+            return "—"
+
     upload_root = os.environ.get(
         "WALPROBE_UPLOAD_DIR", os.path.join(os.getcwd(), "uploads")
     )
     os.makedirs(upload_root, exist_ok=True)
     app.config["UPLOAD_ROOT"] = upload_root
+    app.register_blueprint(backfill_bp)
+
+    @app.get("/buqian")
+    @app.get("/supplement")
+    def backfill_alias():
+        return redirect(url_for("backfill.index"))
 
     def _case_dir(case_id: str) -> str:
         # uuid4 hex 只含十六进制字符，杜绝路径穿越
@@ -39,6 +58,10 @@ def create_app() -> Flask:
     def _purge_old_cases() -> None:
         now = time.time()
         for name in os.listdir(upload_root):
+            # 只清理追查页的 32 位 hex 会话目录；补签根目录 backfill/
+            # 及其会话由补签蓝图自行管理，绝不在此删除。
+            if not CASE_ID_RE.match(name):
+                continue
             path = os.path.join(upload_root, name)
             if os.path.isdir(path) and now - os.path.getmtime(path) > CASE_TTL_SECONDS:
                 shutil.rmtree(path, ignore_errors=True)

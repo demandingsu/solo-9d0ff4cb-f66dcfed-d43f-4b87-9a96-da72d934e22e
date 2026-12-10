@@ -1,7 +1,20 @@
 {% extends "base.html" %}
 {% block body %}
+<div class="card" style="background:linear-gradient(135deg,#eef4ff,#f8fbff);
+     border-color:#b9cff0; display:flex; align-items:center; justify-content:space-between;
+     gap:16px; flex-wrap:wrap;">
+  <div>
+    <h2 style="margin:0 0 4px">样品已入账，需要补签报告？</h2>
+    <p class="muted" style="margin:0">
+      进入<b>补签页</b>：用单台终端的 JWAL 副本开账，按样品号查看送检方与读数后填号签发，
+      支持同事并行录入复测、查看版本校验、撞号互斥与断尾恢复。
+    </p>
+  </div>
+  <a href="{{ url_for('backfill.index') }}"><button type="button">前往补签开账 →</button></a>
+</div>
+
 <div class="card">
-  <h2 style="margin-top:0">上传两台终端的 WAL 日志</h2>
+  <h2 style="margin-top:0">上传两台终端的 WAL 日志（历史签发追查）</h2>
   <p class="muted">
     两份日志都必须从空台账开始记录。系统按每份日志中“签发记录所在提交结束时”
     的样品信息复原报告，残批（未提交的半写尾批）整体跳过并给出起始偏移。

@@ -33,10 +33,46 @@
     .stat b { font-size: 22px; display: block; }
     .pager a { margin-right: 10px; }
     .danger { color: var(--err); }
+    header .bar { display: flex; align-items: center; justify-content: space-between;
+                  flex-wrap: wrap; gap: 10px; max-width: 1180px; margin: 0 auto; }
+    header nav a { color: #e8f0fb; text-decoration: none; margin-left: 18px;
+                   padding: 4px 10px; border-radius: 6px; font-size: 15px; }
+    header nav a:hover { background: rgba(255,255,255,.18); color: #fff; }
+    header nav a.active { background: rgba(255,255,255,.25); color: #fff; }
+    .banner { border-radius: 8px; padding: 10px 14px; margin-bottom: 16px;
+              border: 1px solid; font-size: 14px; }
+    .banner-ok { background: #ecfdf5; border-color: #a7f3d0; color: #166534; }
+    .banner-warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .banner-err { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+    .kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px;
+          margin: 8px 0; font-size: 14px; }
+    .kv dt { color: #66707a; }
+    .kv dd { margin: 0; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    button.secondary { background: #6b7280; }
+    button.reject { background: #fff; color: var(--err); border: 1px solid var(--err); }
+    button.small { padding: 5px 12px; font-size: 13px; }
+    .tag-bf { background: #dbeafe; color: #1e40af; }
+    .tag-orig { background: #e5e7eb; color: #374151; }
+    .hint { font-size: 13px; color: #66707a; margin: 6px 0 0; }
+    .token-box { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
+                 word-break: break-all; background: #f1f3f6; padding: 6px 8px;
+                 border-radius: 4px; color: #475569; }
+    .links a { margin-right: 14px; }
   </style>
 </head>
 <body>
-<header><h1>检定终端 WAL 报告追查台</h1></header>
+<header>
+  <div class="bar">
+    <h1>检定终端 WAL 报告台</h1>
+    <nav>
+      <a href="{{ url_for('index') }}"
+         class="{{ 'active' if request.endpoint == 'index' else '' }}">追查比对</a>
+      <a href="{{ url_for('backfill.index') }}"
+         class="{{ 'active' if request.endpoint and request.endpoint.startswith('backfill.') else '' }}">补签开账</a>
+    </nav>
+  </div>
+</header>
 <main>{% block body %}{% endblock %}</main>
 </body>
 </html>
